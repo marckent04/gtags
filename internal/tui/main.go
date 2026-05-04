@@ -16,6 +16,7 @@ import (
 	"github.com/go-resty/resty/v2"
 	"github.com/marckent04/gtags/internal/config"
 	"github.com/marckent04/gtags/internal/gitlab"
+	"github.com/marckent04/gtags/internal/jira"
 )
 
 var (
@@ -37,31 +38,34 @@ func (i item) FilterValue() string { return i.title }
 
 type tagsMsg []config.Tag
 type errMsg error
+type statusResolver func([]string) map[string]string
 
 type model struct {
-	list           list.Model
-	projectList    list.Model
-	tagList        list.Model
-	tagListInit    bool
-	input          textinput.Model
-	state          string
-	choice         string
-	config         config.Config
-	client         *resty.Client
-	gitlabClient   *gitlab.Client
-	projectName    string
-	projectID      string
-	selectedTag    string
-	results        string
-	err            error
-	tags           []config.Tag
-	tagCache       map[string][]config.Tag // Cache tags per projectID for this session
-	width          int                     // Track window dimensions
-	height         int
-	ticketPage     int
-	ticketVersions []string
-	ticketQuery    string
-	ticketPageSize int
+	list            list.Model
+	projectList     list.Model
+	tagList         list.Model
+	tagListInit     bool
+	input           textinput.Model
+	state           string
+	choice          string
+	config          config.Config
+	client          *resty.Client
+	gitlabClient    *gitlab.Client
+	jiraClient      *jira.Client
+	projectName     string
+	projectID       string
+	selectedTag     string
+	results         string
+	err             error
+	tags            []config.Tag
+	tagCache        map[string][]config.Tag // Cache tags per projectID for this session
+	width           int                     // Track window dimensions
+	height          int
+	ticketPage      int
+	ticketVersions  []string
+	ticketQuery     string
+	ticketPageSize  int
+	jiraStatusCache map[string]string
 }
 
 func InitialModel() model {
@@ -96,17 +100,22 @@ func InitialModel() model {
 	ti.Focus()
 
 	m := model{
-		list:         l,
-		projectList:  pl,
-		input:        ti,
-		state:        "select_project",
-		config:       cfg,
-		client:       resty.New().SetTimeout(10 * time.Second).SetRetryCount(3),
-		gitlabClient: gitlab.NewClient(cfg),
-		tagCache:     make(map[string][]config.Tag),
+		list:            l,
+		projectList:     pl,
+		input:           ti,
+		state:           "select_project",
+		config:          cfg,
+		client:          resty.New().SetTimeout(10 * time.Second).SetRetryCount(3),
+		gitlabClient:    gitlab.NewClient(cfg),
+		tagCache:        make(map[string][]config.Tag),
+		jiraStatusCache: make(map[string]string),
 	}
 
-	if cfg.PrivateToken == "" {
+	if cfg.JiraStatusEnabled() && cfg.JiraAuthConfigured() {
+		m.jiraClient = jira.NewClient(cfg)
+	}
+
+	if cfg.GitLab.PrivateToken == "" {
 		m.state = "input_token"
 		m.input.Placeholder = "Enter GitLab Private Token"
 	}
@@ -250,7 +259,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) handleEnter() (tea.Model, tea.Cmd) {
 	switch m.state {
 	case "input_token":
-		m.config.PrivateToken = m.input.Value()
+		m.config.GitLab.PrivateToken = m.input.Value()
+		m.gitlabClient.SetPrivateToken(m.input.Value())
 		m.input.Reset()
 		m.state = "select_project"
 		return m, nil
@@ -370,7 +380,7 @@ func (m model) fetchData(query string) tea.Cmd {
 					}
 				}
 			}
-			output.WriteString(processCommits(allCommits, m.config))
+			output.WriteString(processCommits(allCommits, m.config, m.resolveTicketStatuses))
 			return output.String()
 		}
 
@@ -385,7 +395,7 @@ func (m model) fetchData(query string) tea.Cmd {
 			if err != nil {
 				return fmt.Sprintf("Error fetching comparison: %v", err)
 			}
-			output.WriteString(processCommits(commits, m.config))
+			output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
 
 		case "single":
 			toTag := query
@@ -409,14 +419,14 @@ func (m model) fetchData(query string) tea.Cmd {
 					return fmt.Sprintf("Error fetching comparison: %v", err)
 				}
 
-				output.WriteString(processCommits(commits, m.config))
+				output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
 			} else {
 				fmt.Fprintf(&output, "First tag detected or no predecessor found in latest 100. History for %s:\n\n", toTag)
 				commits, err := m.gitlabClient.GetCommits(m.projectID, toTag)
 				if err != nil {
 					return fmt.Sprintf("Error fetching commits: %v", err)
 				}
-				output.WriteString(processCommits(commits, m.config))
+				output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
 			}
 		}
 
@@ -461,7 +471,51 @@ func (m model) View() string {
 	}
 }
 
-func processCommits(commits []config.Commit, cfg config.Config) string {
+func (m *model) resolveTicketStatuses(tickets []string) map[string]string {
+	statuses := make(map[string]string, len(tickets))
+	if len(tickets) == 0 {
+		return statuses
+	}
+
+	pending := make([]string, 0, len(tickets))
+	for _, ticket := range tickets {
+		key := strings.ToUpper(strings.TrimSpace(ticket))
+		if key == "" {
+			continue
+		}
+		if status, ok := m.jiraStatusCache[key]; ok {
+			statuses[key] = status
+			continue
+		}
+		pending = append(pending, key)
+	}
+
+	if len(pending) == 0 {
+		return statuses
+	}
+
+	if m.jiraClient == nil {
+		for _, key := range pending {
+			statuses[key] = jira.UnknownStatus
+			m.jiraStatusCache[key] = jira.UnknownStatus
+		}
+		return statuses
+	}
+
+	fetched := m.jiraClient.FetchStatuses(pending)
+	for _, key := range pending {
+		status, ok := fetched[key]
+		if !ok || strings.TrimSpace(status) == "" {
+			status = jira.UnknownStatus
+		}
+		statuses[key] = status
+		m.jiraStatusCache[key] = status
+	}
+
+	return statuses
+}
+
+func processCommits(commits []config.Commit, cfg config.Config, resolveStatuses statusResolver) string {
 	var conventionalRegex = regexp.MustCompile(`^[a-z]+(?:\((?P<ticket>[A-Z-a-z-0-9-]+)\))?!?: .+$`)
 
 	var sb strings.Builder
@@ -492,8 +546,15 @@ func processCommits(commits []config.Commit, cfg config.Config) string {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
+
+		statuses := make(map[string]string, len(keys))
+		if resolveStatuses != nil {
+			statuses = resolveStatuses(keys)
+		}
+
 		for _, k := range keys {
-			sb.WriteString("  - " + renderTicket(k, cfg) + "\n")
+			status := statuses[strings.ToUpper(k)]
+			sb.WriteString("  - " + renderTicket(k, status, cfg) + "\n")
 		}
 	}
 
@@ -511,17 +572,23 @@ func processCommits(commits []config.Commit, cfg config.Config) string {
 	return sb.String()
 }
 
-func renderTicket(ticket string, cfg config.Config) string {
+func renderTicket(ticket, status string, cfg config.Config) string {
 	ticket = strings.ToUpper(ticket)
-	if !cfg.JiraLinksEnabled() {
-		return ticket
+	if strings.TrimSpace(status) == "" {
+		status = jira.UnknownStatus
 	}
 
-	base := strings.TrimSuffix(cfg.JiraURL, "/")
+	ticketLabel := ticket
+	if !cfg.JiraLinksEnabled() {
+		return fmt.Sprintf("%s [%s]", ticketLabel, status)
+	}
+
+	base := strings.TrimSuffix(cfg.Jira.URL, "/")
 	if base == "" {
-		return ticket
+		return fmt.Sprintf("%s [%s]", ticketLabel, status)
 	}
 
 	jiraURL := base + "/browse/" + ticket
-	return fmt.Sprintf("\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", jiraURL, ticket)
+	ticketLabel = fmt.Sprintf("\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", jiraURL, ticket)
+	return fmt.Sprintf("%s [%s]", ticketLabel, status)
 }

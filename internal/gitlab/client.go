@@ -20,9 +20,9 @@ type Client struct {
 
 func NewClient(cfg config.Config) *Client {
 	rest := resty.New().SetTimeout(10 * time.Second).SetRetryCount(3)
-	rest.SetBaseURL(strings.TrimSuffix(cfg.GitlabURL, "/") + "/api/v4")
-	if cfg.PrivateToken != "" {
-		rest.SetHeader("PRIVATE-TOKEN", cfg.PrivateToken)
+	rest.SetBaseURL(strings.TrimSuffix(cfg.GitLab.URL, "/") + "/api/v4")
+	if cfg.GitLab.PrivateToken != "" {
+		rest.SetHeader("PRIVATE-TOKEN", cfg.GitLab.PrivateToken)
 	}
 
 	return &Client{
@@ -32,7 +32,7 @@ func NewClient(cfg config.Config) *Client {
 }
 
 func (c *Client) SetPrivateToken(token string) {
-	c.cfg.PrivateToken = token
+	c.cfg.GitLab.PrivateToken = token
 	c.rest.SetHeader("PRIVATE-TOKEN", token)
 }
 

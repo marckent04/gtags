@@ -1,8 +1,15 @@
 {
-  "privateToken": "token",
-  "gitlabUrl": "https://gitlab.com",
-  "jiraUrl": "https://your-company.atlassian.net",
-  "enableJiraLinks": true,
+  "gitlab": {
+    "privateToken": "token",
+    "url": "https://gitlab.com"
+  },
+  "jira": {
+    "url": "https://your-company.atlassian.net",
+    "enableLinks": true,
+    "enableStatus": true,
+    "email": "you@company.com",
+    "token": "atlassian-api-token"
+  },
   "baseProjectPath": "test/test",
   "availableProjects": [
     {
