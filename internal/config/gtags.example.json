@@ -1,0 +1,13 @@
+{
+  "privateToken": "token",
+  "gitlabUrl": "https://gitlab.com",
+  "jiraUrl": "https://your-company.atlassian.net",
+  "enableJiraLinks": true,
+  "baseProjectPath": "test/test",
+  "availableProjects": [
+    {
+      "name": "test",
+      "path": "/services/test"
+    }
+  ]
+}
