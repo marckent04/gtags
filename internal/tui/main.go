@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/marckent04/gtags/internal/config"
 	"github.com/marckent04/gtags/internal/gitlab"
 	"github.com/marckent04/gtags/internal/jira"
+	"github.com/marckent04/gtags/internal/service"
 )
 
 var (
@@ -516,57 +516,33 @@ func (m *model) resolveTicketStatuses(tickets []string) map[string]string {
 }
 
 func processCommits(commits []config.Commit, cfg config.Config, resolveStatuses statusResolver) string {
-	var conventionalRegex = regexp.MustCompile(`^[a-z]+(?:\((?P<ticket>[A-Z-a-z-0-9-]+)\))?!?: .+$`)
+	result := service.ParseCommits(commits)
 
-	var sb strings.Builder
-	ticketSet := make(map[string]bool)
-	var warnings []string
-
-	ticketIdx := conventionalRegex.SubexpIndex("ticket")
-
-	for _, c := range commits {
-		if strings.HasPrefix(c.Title, "Merge branch") {
-			continue
-		}
-
-		match := conventionalRegex.FindStringSubmatch(c.Title)
-		if match == nil {
-			warnings = append(warnings, fmt.Sprintf("[%s] %s", c.ShortID, c.Title))
-			continue
-		}
-		if ticketIdx != -1 && match[ticketIdx] != "" {
-			ticketSet[match[ticketIdx]] = true
-		}
+	if len(result.Tickets) == 0 && len(result.Warnings) == 0 {
+		return "No commits found in this range (or all filtered out)."
 	}
 
-	if len(ticketSet) > 0 {
+	var sb strings.Builder
+
+	if len(result.Tickets) > 0 {
 		sb.WriteString(ticketStyle.Render("🎫 TICKETS IDENTIFIED:") + "\n")
-		keys := make([]string, 0, len(ticketSet))
-		for k := range ticketSet {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
 
-		statuses := make(map[string]string, len(keys))
+		statuses := make(map[string]string, len(result.Tickets))
 		if resolveStatuses != nil {
-			statuses = resolveStatuses(keys)
+			statuses = resolveStatuses(result.Tickets)
 		}
 
-		for _, k := range keys {
-			status := statuses[strings.ToUpper(k)]
+		for _, k := range result.Tickets {
+			status := statuses[k]
 			sb.WriteString("  - " + renderTicket(k, status, cfg) + "\n")
 		}
 	}
 
-	if len(warnings) > 0 {
+	if len(result.Warnings) > 0 {
 		sb.WriteString("\n" + warnStyle.Render("⚠️  WARNING: NON-CONVENTIONAL COMMITS:") + "\n")
-		for _, w := range warnings {
-			sb.WriteString("  - " + w + "\n")
+		for _, w := range result.Warnings {
+			sb.WriteString(fmt.Sprintf("  - [%s] %s\n", w.ShortID, w.Title))
 		}
-	}
-
-	if len(ticketSet) == 0 && len(warnings) == 0 {
-		return "No commits found in this range (or all filtered out)."
 	}
 
 	return sb.String()

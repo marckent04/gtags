@@ -27,3 +27,8 @@ go.work.sum
 
 gtags.json
 gtags.exe
+
+# Vue / Node
+web/node_modules/
+web/dist/
+!web/dist/.gitkeep
