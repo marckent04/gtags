@@ -4,7 +4,6 @@ package gitlab
 
 import (
 	"fmt"
-	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -85,8 +84,6 @@ func (c *Client) GetCommits(projectID, ref string) ([]config.Commit, error) {
 
 	resp, err := c.rest.R().SetResult(&commits).SetQueryParam("ref_name", ref).
 		Get(path)
-
-	log.Println(commits)
 
 	if err != nil {
 		return nil, err

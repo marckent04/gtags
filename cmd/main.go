@@ -1,3 +1,16 @@
+// Package main is the entry point for the gtags application.
+//
+//	@title			gtags API
+//	@version		1.0
+//	@description	API for auditing GitLab tags and their associated Jira tickets.
+//
+//	@contact.name	gtags
+//	@contact.url	https://github.com/marckent04/gtags
+//
+//	@license.name	MIT
+//
+//	@host		localhost:8080
+//	@BasePath	/
 package main
 
 import (
@@ -7,6 +20,7 @@ import (
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
+	_ "github.com/marckent04/gtags/docs"
 	"github.com/marckent04/gtags/internal/api"
 	"github.com/marckent04/gtags/internal/config"
 	"github.com/marckent04/gtags/internal/tui"

@@ -101,7 +101,14 @@ func warningDTOs(ws []service.CommitWarning) []WarningDTO {
 
 // ─── endpoints ──────────────────────────────────────────────────────────────
 
-// GET /api/v1/projects
+// ListProjects returns all configured projects.
+//
+//	@Summary		List projects
+//	@Description	Returns all projects configured in gtags.json
+//	@Tags			projects
+//	@Produce		json
+//	@Success		200	{array}		ProjectDTO
+//	@Router			/api/v1/projects [get]
 func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 	base := strings.TrimSuffix(h.cfg.BaseProjectPath, "/")
 	projects := make([]ProjectDTO, len(h.cfg.AvailableProjects))
@@ -112,7 +119,18 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, projects)
 }
 
-// GET /api/v1/projects/{index}/tags
+// ListTags returns the tags for a project.
+//
+//	@Summary		List tags
+//	@Description	Returns all GitLab tags for the given project
+//	@Tags			projects
+//	@Produce		json
+//	@Param			index	path		int	true	"Project index"
+//	@Success		200	{array}		TagDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{index}/tags [get]
 func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
 	index, ok := projectIndex(r)
 	if !ok {
@@ -136,7 +154,18 @@ func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dtos)
 }
 
-// GET /api/v1/projects/{index}/patterns
+// ListPatterns returns the minor-version patterns for a project.
+//
+//	@Summary		List version patterns
+//	@Description	Derives minor-version group patterns (e.g. "2.10.x") from the project tags
+//	@Tags			projects
+//	@Produce		json
+//	@Param			index	path		int	true	"Project index"
+//	@Success		200	{array}		PatternDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{index}/patterns [get]
 func (h *Handler) ListPatterns(w http.ResponseWriter, r *http.Request) {
 	index, ok := projectIndex(r)
 	if !ok {
@@ -189,7 +218,19 @@ func (h *Handler) ListPatterns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dtos)
 }
 
-// GET /api/v1/projects/{index}/audit/single?tag=xxx
+// AuditSingle audits a single tag.
+//
+//	@Summary		Audit single tag
+//	@Description	Returns Jira tickets and commit warnings for a single tag (compared with the previous tag)
+//	@Tags			audit
+//	@Produce		json
+//	@Param			index	path		int		true	"Project index"
+//	@Param			tag		query		string	true	"Tag name"
+//	@Success		200	{object}	AuditResultDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{index}/audit/single [get]
 func (h *Handler) AuditSingle(w http.ResponseWriter, r *http.Request) {
 	index, ok := projectIndex(r)
 	if !ok {
@@ -243,7 +284,20 @@ func (h *Handler) AuditSingle(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/v1/projects/{index}/audit/compare?from=x&to=y
+// AuditCompare audits the range between two refs.
+//
+//	@Summary		Audit compare
+//	@Description	Returns Jira tickets and commit warnings for all commits between two refs
+//	@Tags			audit
+//	@Produce		json
+//	@Param			index	path		int		true	"Project index"
+//	@Param			from		query		string	true	"Start ref (tag or commit SHA)"
+//	@Param			to			query		string	true	"End ref (tag or commit SHA)"
+//	@Success		200	{object}	AuditResultDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{index}/audit/compare [get]
 func (h *Handler) AuditCompare(w http.ResponseWriter, r *http.Request) {
 	index, ok := projectIndex(r)
 	if !ok {
@@ -274,7 +328,19 @@ func (h *Handler) AuditCompare(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/v1/projects/{index}/audit/pattern?pattern=2.10.x
+// AuditPattern audits all tags matching a version pattern.
+//
+//	@Summary		Audit pattern
+//	@Description	Aggregates Jira tickets and commit warnings for all tags matching a minor-version pattern (e.g. "2.10.x")
+//	@Tags			audit
+//	@Produce		json
+//	@Param			index		path		int		true	"Project index"
+//	@Param			pattern		query		string	true	"Version pattern (e.g. 2.10.x)"
+//	@Success		200	{object}	AuditResultDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{index}/audit/pattern [get]
 func (h *Handler) AuditPattern(w http.ResponseWriter, r *http.Request) {
 	index, ok := projectIndex(r)
 	if !ok {

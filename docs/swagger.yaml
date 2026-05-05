@@ -1,0 +1,280 @@
+basePath: /
+definitions:
+  internal_api.AuditResultDTO:
+    properties:
+      summary:
+        $ref: '#/definitions/internal_api.AuditSummaryDTO'
+      tickets:
+        items:
+          $ref: '#/definitions/internal_api.TicketDTO'
+        type: array
+      warnings:
+        items:
+          $ref: '#/definitions/internal_api.WarningDTO'
+        type: array
+    type: object
+  internal_api.AuditSummaryDTO:
+    properties:
+      fromRef:
+        type: string
+      pattern:
+        type: string
+      prevTagName:
+        type: string
+      tagName:
+        type: string
+      toRef:
+        type: string
+    type: object
+  internal_api.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  internal_api.PatternDTO:
+    properties:
+      pattern:
+        type: string
+    type: object
+  internal_api.ProjectDTO:
+    properties:
+      id:
+        type: string
+      index:
+        type: integer
+      name:
+        type: string
+    type: object
+  internal_api.TagDTO:
+    properties:
+      name:
+        type: string
+      shortId:
+        type: string
+    type: object
+  internal_api.TicketDTO:
+    properties:
+      jiraUrl:
+        type: string
+      key:
+        type: string
+      status:
+        type: string
+    type: object
+  internal_api.WarningDTO:
+    properties:
+      shortId:
+        type: string
+      title:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact:
+    name: gtags
+    url: https://github.com/marckent04/gtags
+  description: API for auditing GitLab tags and their associated Jira tickets.
+  license:
+    name: MIT
+  title: gtags API
+  version: "1.0"
+paths:
+  /api/v1/projects:
+    get:
+      description: Returns all projects configured in gtags.json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_api.ProjectDTO'
+            type: array
+      summary: List projects
+      tags:
+      - projects
+  /api/v1/projects/{index}/audit/compare:
+    get:
+      description: Returns Jira tickets and commit warnings for all commits between
+        two refs
+      parameters:
+      - description: Project index
+        in: path
+        name: index
+        required: true
+        type: integer
+      - description: Start ref (tag or commit SHA)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: End ref (tag or commit SHA)
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.AuditResultDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+      summary: Audit compare
+      tags:
+      - audit
+  /api/v1/projects/{index}/audit/pattern:
+    get:
+      description: Aggregates Jira tickets and commit warnings for all tags matching
+        a minor-version pattern (e.g. "2.10.x")
+      parameters:
+      - description: Project index
+        in: path
+        name: index
+        required: true
+        type: integer
+      - description: Version pattern (e.g. 2.10.x)
+        in: query
+        name: pattern
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.AuditResultDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+      summary: Audit pattern
+      tags:
+      - audit
+  /api/v1/projects/{index}/audit/single:
+    get:
+      description: Returns Jira tickets and commit warnings for a single tag (compared
+        with the previous tag)
+      parameters:
+      - description: Project index
+        in: path
+        name: index
+        required: true
+        type: integer
+      - description: Tag name
+        in: query
+        name: tag
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.AuditResultDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+      summary: Audit single tag
+      tags:
+      - audit
+  /api/v1/projects/{index}/patterns:
+    get:
+      description: Derives minor-version group patterns (e.g. "2.10.x") from the project
+        tags
+      parameters:
+      - description: Project index
+        in: path
+        name: index
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_api.PatternDTO'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+      summary: List version patterns
+      tags:
+      - projects
+  /api/v1/projects/{index}/tags:
+    get:
+      description: Returns all GitLab tags for the given project
+      parameters:
+      - description: Project index
+        in: path
+        name: index
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_api.TagDTO'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_api.ErrorResponse'
+      summary: List tags
+      tags:
+      - projects
+swagger: "2.0"

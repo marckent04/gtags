@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	httpSwagger "github.com/swaggo/http-swagger/v2"
 )
 
 // NewRouter wires all API routes and wraps the mux in CORS middleware.
@@ -18,6 +20,9 @@ func NewRouter(h *Handler, staticFS fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{index}/audit/single", h.AuditSingle)
 	mux.HandleFunc("GET /api/v1/projects/{index}/audit/compare", h.AuditCompare)
 	mux.HandleFunc("GET /api/v1/projects/{index}/audit/pattern", h.AuditPattern)
+
+	// Swagger UI available at /swagger/index.html
+	mux.Handle("/swagger/", httpSwagger.WrapHandler)
 
 	if staticFS != nil {
 		mux.HandleFunc("/", spaHandler(staticFS))
