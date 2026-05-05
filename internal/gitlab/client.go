@@ -3,8 +3,10 @@
 package gitlab
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,8 @@ type Client struct {
 	rest *resty.Client
 	cfg  config.Config
 }
+
+var ErrTagNotFound = errors.New("tag not found")
 
 func NewClient(cfg config.Config) *Client {
 	rest := resty.New().SetTimeout(10 * time.Second).SetRetryCount(3)
@@ -45,19 +49,87 @@ func (c *Client) getProjectPath(projectID string) string {
 }
 
 func (c *Client) FetchTags(projectID string) ([]config.Tag, error) {
+	allTags := make([]config.Tag, 0)
+	for page := 1; ; page++ {
+		tags, err := c.fetchTagsPage(projectID, page)
+		if err != nil {
+			return nil, err
+		}
+		if len(tags) == 0 {
+			break
+		}
+		allTags = append(allTags, tags...)
+		if len(tags) < 100 {
+			break
+		}
+	}
+	return allTags, nil
+}
+
+func (c *Client) fetchTagsPage(projectID string, page int) ([]config.Tag, error) {
 	var tags []config.Tag
 	resp, err := c.rest.R().
 		SetResult(&tags).
-		SetQueryParam("per_page", "100").
+		SetQueryParams(map[string]string{
+			"order_by": "updated",
+			"sort":     "desc",
+			"per_page": "100",
+			"page":     strconv.Itoa(page),
+		}).
 		Get("/projects/" + c.getProjectPath(projectID) + "/repository/tags")
 
 	if err != nil {
 		return nil, err
 	}
 	if resp.IsError() {
-		return nil, fmt.Errorf("API Error: %s", resp.Status())
+		return nil, fmt.Errorf("tags error [%d]: %s", resp.StatusCode(), resp.Status())
 	}
 	return tags, nil
+}
+
+// GetTagCommits resolves commits for a target tag by comparing it with its previous tag.
+// If the target is the first tag, it falls back to commit history for that tag only.
+func (c *Client) GetTagCommits(projectID, targetTag string) ([]config.Commit, string, error) {
+	for page := 1; ; page++ {
+		tags, err := c.fetchTagsPage(projectID, page)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(tags) == 0 {
+			break
+		}
+
+		for i, t := range tags {
+			if t.Name != targetTag {
+				continue
+			}
+
+			if i+1 < len(tags) {
+				prevTag := tags[i+1].Name
+				commits, err := c.Compare(projectID, prevTag, targetTag)
+				return commits, prevTag, err
+			}
+
+			nextPageTags, err := c.fetchTagsPage(projectID, page+1)
+			if err != nil {
+				return nil, "", err
+			}
+			if len(nextPageTags) > 0 {
+				prevTag := nextPageTags[0].Name
+				commits, err := c.Compare(projectID, prevTag, targetTag)
+				return commits, prevTag, err
+			}
+
+			commits, err := c.GetCommits(projectID, targetTag)
+			return commits, "", err
+		}
+
+		if len(tags) < 100 {
+			break
+		}
+	}
+
+	return nil, "", fmt.Errorf("%w: %s", ErrTagNotFound, targetTag)
 }
 
 func (c *Client) Compare(projectID, from, to string) ([]config.Commit, error) {

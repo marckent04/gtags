@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -247,34 +248,18 @@ func (h *Handler) AuditSingle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing tag parameter")
 		return
 	}
-	tags, err := h.gitlabClient.FetchTags(encoded)
+	commits, prevTag, err := h.gitlabClient.GetTagCommits(encoded, tagName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	foundIdx := -1
-	for i, t := range tags {
-		if t.Name == tagName {
-			foundIdx = i
-			break
+		if errors.Is(err, gitlab.ErrTagNotFound) {
+			writeError(w, http.StatusNotFound, "tag '"+tagName+"' not found")
+			return
 		}
-	}
-	if foundIdx == -1 {
-		writeError(w, http.StatusNotFound, "tag '"+tagName+"' not found")
+		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	summary := AuditSummaryDTO{TagName: tagName}
-	var commits []config.Commit
-	if foundIdx+1 < len(tags) {
-		prevTag := tags[foundIdx+1].Name
+	if prevTag != "" {
 		summary.PrevTagName = prevTag
-		commits, err = h.gitlabClient.Compare(encoded, prevTag, tagName)
-	} else {
-		commits, err = h.gitlabClient.GetCommits(encoded, tagName)
-	}
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
 	}
 	result := service.ParseCommits(commits)
 	writeJSON(w, http.StatusOK, AuditResultDTO{
@@ -376,7 +361,7 @@ func (h *Handler) AuditPattern(w http.ResponseWriter, r *http.Request) {
 	var allCommits []config.Commit
 	seen := make(map[string]bool)
 	for _, tag := range matchingTags {
-		commits, err := h.gitlabClient.GetCommits(encoded, tag)
+		commits, _, err := h.gitlabClient.GetTagCommits(encoded, tag)
 		if err != nil {
 			continue
 		}

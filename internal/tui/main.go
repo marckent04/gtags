@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -367,9 +368,7 @@ func (m model) fetchData(query string) tea.Cmd {
 			seenCommits := make(map[string]bool)
 
 			for _, tag := range matchingTags {
-				var commits []config.Commit
-
-				commits, err := m.gitlabClient.GetCommits(m.projectID, tag)
+				commits, _, err := m.gitlabClient.GetTagCommits(m.projectID, tag)
 				if err != nil {
 					continue
 				}
@@ -399,35 +398,20 @@ func (m model) fetchData(query string) tea.Cmd {
 
 		case "single":
 			toTag := query
-			foundIdx := -1
-			for i, t := range m.tags {
-				if t.Name == toTag {
-					foundIdx = i
-					break
+			commits, prevTag, err := m.gitlabClient.GetTagCommits(m.projectID, toTag)
+			if err != nil {
+				if errors.Is(err, gitlab.ErrTagNotFound) {
+					return fmt.Sprintf("Error: Tag '%s' not found.", toTag)
 				}
+				return fmt.Sprintf("Error fetching tag history: %v", err)
 			}
 
-			if foundIdx == -1 {
-				return fmt.Sprintf("Error: Tag '%s' not found.", toTag)
-			}
-
-			if foundIdx+1 < len(m.tags) {
-				fromTag := m.tags[foundIdx+1].Name
-				fmt.Fprintf(&output, "Comparing %s with previous tag %s\n\n", toTag, fromTag)
-				commits, err := m.gitlabClient.Compare(m.projectID, fromTag, toTag)
-				if err != nil {
-					return fmt.Sprintf("Error fetching comparison: %v", err)
-				}
-
-				output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
+			if prevTag != "" {
+				fmt.Fprintf(&output, "Comparing %s with previous tag %s\n\n", toTag, prevTag)
 			} else {
-				fmt.Fprintf(&output, "First tag detected or no predecessor found in latest 100. History for %s:\n\n", toTag)
-				commits, err := m.gitlabClient.GetCommits(m.projectID, toTag)
-				if err != nil {
-					return fmt.Sprintf("Error fetching commits: %v", err)
-				}
-				output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
+				fmt.Fprintf(&output, "First tag detected. History for %s:\n\n", toTag)
 			}
+			output.WriteString(processCommits(commits, m.config, m.resolveTicketStatuses))
 		}
 
 		return output.String()
