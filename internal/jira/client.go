@@ -11,17 +11,39 @@ import (
 )
 
 const UnknownStatus = "unknown"
+const searchBatchSize = 50
 
 type Client struct {
 	rest *resty.Client
 }
 
+type TicketInfo struct {
+	Status string
+	Title  string
+}
+
 type issueResponse struct {
+	Key    string `json:"key"`
 	Fields struct {
-		Status struct {
+		Summary string `json:"summary"`
+		Status  struct {
 			Name string `json:"name"`
 		} `json:"status"`
 	} `json:"fields"`
+}
+
+type searchRequest struct {
+	JQL        string   `json:"jql"`
+	Fields     []string `json:"fields"`
+	MaxResults int      `json:"maxResults"`
+	StartAt    int      `json:"startAt"`
+}
+
+type searchResponse struct {
+	Issues     []issueResponse `json:"issues"`
+	Total      int             `json:"total"`
+	MaxResults int             `json:"maxResults"`
+	StartAt    int             `json:"startAt"`
 }
 
 func NewClient(cfg config.Config) *Client {
@@ -33,47 +55,162 @@ func NewClient(cfg config.Config) *Client {
 	return &Client{rest: rest}
 }
 
-func (c *Client) FetchTicketStatus(ticket string) (string, error) {
+func (c *Client) FetchTicketInfo(ticket string) (TicketInfo, error) {
 	key := strings.ToUpper(strings.TrimSpace(ticket))
 	if key == "" {
-		return "", fmt.Errorf("empty jira ticket key")
+		return TicketInfo{}, fmt.Errorf("empty jira ticket key")
 	}
 
 	var issue issueResponse
 	path := "/rest/api/3/issue/" + url.PathEscape(key)
-	resp, err := c.rest.R().SetResult(&issue).Get(path)
+	resp, err := c.rest.R().SetQueryParam("fields", "summary,status").SetResult(&issue).Get(path)
 	if err != nil {
-		return "", err
+		return TicketInfo{}, err
 	}
 	if resp.IsError() {
-		return "", fmt.Errorf("jira issue error [%d]: %s", resp.StatusCode(), resp.Status())
+		return TicketInfo{}, fmt.Errorf("jira issue error [%d]: %s", resp.StatusCode(), resp.Status())
 	}
 
 	status := strings.TrimSpace(issue.Fields.Status.Name)
 	if status == "" {
-		return "", fmt.Errorf("jira issue %s has empty status", key)
+		return TicketInfo{}, fmt.Errorf("jira issue %s has empty status", key)
 	}
-	return status, nil
+
+	return TicketInfo{
+		Status: status,
+		Title:  strings.TrimSpace(issue.Fields.Summary),
+	}, nil
 }
 
-func (c *Client) FetchStatuses(tickets []string) map[string]string {
-	statuses := make(map[string]string, len(tickets))
-	seen := make(map[string]bool, len(tickets))
+func (c *Client) FetchTicketInfos(tickets []string) map[string]TicketInfo {
+	keys := normalizeUniqueKeys(tickets)
+	infos := make(map[string]TicketInfo, len(keys))
 
-	for _, ticket := range tickets {
-		key := strings.ToUpper(strings.TrimSpace(ticket))
-		if key == "" || seen[key] {
-			continue
+	for i := 0; i < len(keys); i += searchBatchSize {
+		end := i + searchBatchSize
+		if end > len(keys) {
+			end = len(keys)
 		}
-		seen[key] = true
 
-		status, err := c.FetchTicketStatus(key)
+		batch := keys[i:end]
+		batchInfos, err := c.fetchTicketInfosBatch(batch)
 		if err != nil {
-			statuses[key] = UnknownStatus
+			c.fillInfosFromIndividualFetch(batch, infos)
 			continue
 		}
-		statuses[key] = status
+
+		for _, key := range batch {
+			info, ok := batchInfos[key]
+			if !ok {
+				singleInfo, singleErr := c.FetchTicketInfo(key)
+				if singleErr != nil {
+					singleInfo = TicketInfo{Status: UnknownStatus}
+				}
+				info = singleInfo
+			}
+			if strings.TrimSpace(info.Status) == "" {
+				info.Status = UnknownStatus
+			}
+			infos[key] = info
+		}
 	}
 
-	return statuses
+	return infos
+}
+
+func (c *Client) fillInfosFromIndividualFetch(keys []string, infos map[string]TicketInfo) {
+	for _, key := range keys {
+		info, err := c.FetchTicketInfo(key)
+		if err != nil {
+			info = TicketInfo{Status: UnknownStatus}
+		}
+		if strings.TrimSpace(info.Status) == "" {
+			info.Status = UnknownStatus
+		}
+		infos[key] = info
+	}
+}
+
+func normalizeUniqueKeys(tickets []string) []string {
+	seen := make(map[string]struct{}, len(tickets))
+	keys := make([]string, 0, len(tickets))
+	for _, ticket := range tickets {
+		key := strings.ToUpper(strings.TrimSpace(ticket))
+		if key == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func buildSearchJQL(keys []string) string {
+	quoted := make([]string, 0, len(keys))
+	for _, key := range keys {
+		safeKey := strings.ReplaceAll(key, `"`, `\"`)
+		quoted = append(quoted, fmt.Sprintf(`"%s"`, safeKey))
+	}
+	return "key IN (" + strings.Join(quoted, ",") + ")"
+}
+
+func (c *Client) fetchTicketInfosBatch(keys []string) (map[string]TicketInfo, error) {
+	infos := make(map[string]TicketInfo, len(keys))
+	if len(keys) == 0 {
+		return infos, nil
+	}
+
+	jql := buildSearchJQL(keys)
+	startAt := 0
+
+	for {
+		var result searchResponse
+		resp, err := c.rest.R().
+			SetHeader("Content-Type", "application/json").
+			SetBody(searchRequest{
+				JQL:        jql,
+				Fields:     []string{"summary", "status"},
+				MaxResults: len(keys),
+				StartAt:    startAt,
+			}).
+			SetResult(&result).
+			Post("/rest/api/3/search")
+		if err != nil {
+			return nil, err
+		}
+		if resp.IsError() {
+			return nil, fmt.Errorf("jira search error [%d]: %s", resp.StatusCode(), resp.Status())
+		}
+
+		for _, issue := range result.Issues {
+			key := strings.ToUpper(strings.TrimSpace(issue.Key))
+			if key == "" {
+				continue
+			}
+
+			status := strings.TrimSpace(issue.Fields.Status.Name)
+			if status == "" {
+				status = UnknownStatus
+			}
+
+			infos[key] = TicketInfo{
+				Status: status,
+				Title:  strings.TrimSpace(issue.Fields.Summary),
+			}
+		}
+
+		if result.Total == 0 {
+			break
+		}
+
+		startAt += len(result.Issues)
+		if len(result.Issues) == 0 || startAt >= result.Total {
+			break
+		}
+	}
+
+	return infos, nil
 }

@@ -20,6 +20,7 @@ type PatternDTO struct {
 // TicketDTO is an extracted Jira ticket with its status label.
 type TicketDTO struct {
 	Key     string `json:"key"`
+	Title   string `json:"title,omitempty"`
 	Status  string `json:"status"`
 	JiraURL string `json:"jiraUrl,omitempty"`
 }

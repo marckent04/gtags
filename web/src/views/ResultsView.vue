@@ -48,25 +48,28 @@
                             <tr class="bg-gray-900 text-left text-gray-400 text-xs uppercase tracking-wider">
                                 <th class="px-4 py-3 w-40">Key</th>
                                 <th class="px-4 py-3">Status</th>
-                                <th class="px-4 py-3 hidden sm:table-cell">Link</th>
+                                <th class="px-4 py-3 hidden md:table-cell">Title</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-800">
                             <tr v-for="t in result.tickets" :key="t.key"
                                 class="bg-gray-950 hover:bg-gray-900 transition-colors">
-                                <td class="px-4 py-3 text-indigo-300 font-semibold">{{ t.key }}</td>
+                                <td class="px-4 py-3 font-semibold">
+                                    <a v-if="t.jiraUrl" :href="t.jiraUrl" target="_blank" rel="noopener noreferrer"
+                                        class="text-indigo-300 hover:text-indigo-200 underline underline-offset-2">
+                                        {{ t.key }}
+                                    </a>
+                                    <span v-else class="text-indigo-300">{{ t.key }}</span>
+                                </td>
                                 <td class="px-4 py-3">
                                     <span :class="statusClass(t.status)"
                                         class="inline-block px-2 py-0.5 rounded-md text-xs font-semibold">
                                         {{ t.status }}
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 hidden sm:table-cell">
-                                    <a v-if="t.jiraUrl" :href="t.jiraUrl" target="_blank" rel="noopener noreferrer"
-                                        class="text-indigo-400 hover:text-indigo-300 underline text-xs">
-                                        Open ↗
-                                    </a>
-                                    <span v-else class="text-gray-600">—</span>
+                                <td class="px-4 py-3 text-gray-300 hidden md:table-cell max-w-md truncate"
+                                    :title="t.title || 'No title'">
+                                    {{ t.title || '—' }}
                                 </td>
                             </tr>
                         </tbody>

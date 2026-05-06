@@ -407,6 +407,9 @@ const docTemplate = `{
                 },
                 "status": {
                     "type": "string"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },

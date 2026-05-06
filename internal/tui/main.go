@@ -486,10 +486,11 @@ func (m *model) resolveTicketStatuses(tickets []string) map[string]string {
 		return statuses
 	}
 
-	fetched := m.jiraClient.FetchStatuses(pending)
+	fetched := m.jiraClient.FetchTicketInfos(pending)
 	for _, key := range pending {
-		status, ok := fetched[key]
-		if !ok || strings.TrimSpace(status) == "" {
+		info, ok := fetched[key]
+		status := strings.TrimSpace(info.Status)
+		if !ok || status == "" {
 			status = jira.UnknownStatus
 		}
 		statuses[key] = status

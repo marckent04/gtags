@@ -16,6 +16,7 @@ export interface PatternDTO {
 
 export interface TicketDTO {
   key: string;
+  title?: string;
   status: string;
   jiraUrl?: string;
 }

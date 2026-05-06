@@ -65,26 +65,27 @@ func (h *Handler) projectEncodedPathByName(name string) (string, bool) {
 	return "", false
 }
 
-func (h *Handler) resolveStatuses(tickets []string) map[string]string {
+func (h *Handler) resolveTicketInfos(tickets []string) map[string]jira.TicketInfo {
 	if h.jiraClient == nil {
-		statuses := make(map[string]string, len(tickets))
+		infos := make(map[string]jira.TicketInfo, len(tickets))
 		for _, k := range tickets {
-			statuses[k] = jira.UnknownStatus
+			infos[k] = jira.TicketInfo{Status: jira.UnknownStatus}
 		}
-		return statuses
+		return infos
 	}
-	return h.jiraClient.FetchStatuses(tickets)
+	return h.jiraClient.FetchTicketInfos(tickets)
 }
 
 func (h *Handler) buildTickets(tickets []string) []TicketDTO {
-	statuses := h.resolveStatuses(tickets)
+	infos := h.resolveTicketInfos(tickets)
 	dtos := make([]TicketDTO, 0, len(tickets))
 	for _, key := range tickets {
-		status := statuses[key]
+		info := infos[key]
+		status := info.Status
 		if strings.TrimSpace(status) == "" {
 			status = jira.UnknownStatus
 		}
-		dto := TicketDTO{Key: key, Status: status}
+		dto := TicketDTO{Key: key, Title: info.Title, Status: status}
 		if h.cfg.JiraLinksEnabled() && h.cfg.Jira.URL != "" {
 			dto.JiraURL = strings.TrimSuffix(h.cfg.Jira.URL, "/") + "/browse/" + key
 		}

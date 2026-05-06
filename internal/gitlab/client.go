@@ -87,13 +87,14 @@ func (c *Client) fetchTagsPage(projectID string, page int) ([]config.Tag, error)
 	return tags, nil
 }
 
-// GetTagCommits resolves commits for a target tag by comparing it with its previous tag.
-// If the target is the first tag, it falls back to commit history for that tag only.
-func (c *Client) GetTagCommits(projectID, targetTag string) ([]config.Commit, string, error) {
+// resolveTagRange resolves the previous/current tag range for a target tag.
+// It returns fromTag (previous) and toTag (target).
+// If the target is the first tag, fromTag is empty.
+func (c *Client) resolveTagRange(projectID, targetTag string) (string, string, error) {
 	for page := 1; ; page++ {
 		tags, err := c.fetchTagsPage(projectID, page)
 		if err != nil {
-			return nil, "", err
+			return "", "", err
 		}
 		if len(tags) == 0 {
 			break
@@ -106,22 +107,19 @@ func (c *Client) GetTagCommits(projectID, targetTag string) ([]config.Commit, st
 
 			if i+1 < len(tags) {
 				prevTag := tags[i+1].Name
-				commits, err := c.Compare(projectID, prevTag, targetTag)
-				return commits, prevTag, err
+				return prevTag, targetTag, nil
 			}
 
 			nextPageTags, err := c.fetchTagsPage(projectID, page+1)
 			if err != nil {
-				return nil, "", err
+				return "", "", err
 			}
 			if len(nextPageTags) > 0 {
 				prevTag := nextPageTags[0].Name
-				commits, err := c.Compare(projectID, prevTag, targetTag)
-				return commits, prevTag, err
+				return prevTag, targetTag, nil
 			}
 
-			commits, err := c.GetCommits(projectID, targetTag)
-			return commits, "", err
+			return "", targetTag, nil
 		}
 
 		if len(tags) < 100 {
@@ -129,7 +127,32 @@ func (c *Client) GetTagCommits(projectID, targetTag string) ([]config.Commit, st
 		}
 	}
 
-	return nil, "", fmt.Errorf("%w: %s", ErrTagNotFound, targetTag)
+	return "", "", fmt.Errorf("%w: %s", ErrTagNotFound, targetTag)
+}
+
+// getTagRangeCommits returns commits for a resolved tag range.
+// If fromTag is empty, it falls back to commit history for toTag only.
+func (c *Client) getTagRangeCommits(projectID, fromTag, toTag string) ([]config.Commit, error) {
+	if fromTag == "" {
+		return c.GetCommits(projectID, toTag)
+	}
+	return c.Compare(projectID, fromTag, toTag)
+}
+
+// GetTagCommits resolves commits for a target tag by comparing it with its previous tag.
+// If the target is the first tag, it falls back to commit history for that tag only.
+func (c *Client) GetTagCommits(projectID, targetTag string) ([]config.Commit, string, error) {
+	fromTag, toTag, err := c.resolveTagRange(projectID, targetTag)
+	if err != nil {
+		return nil, "", err
+	}
+
+	commits, err := c.getTagRangeCommits(projectID, fromTag, toTag)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return commits, fromTag, nil
 }
 
 func (c *Client) Compare(projectID, from, to string) ([]config.Commit, error) {
