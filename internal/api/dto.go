@@ -2,9 +2,8 @@ package api
 
 // ProjectDTO represents one available project returned by the API.
 type ProjectDTO struct {
-	Index int    `json:"index"`
-	Name  string `json:"name"`
-	ID    string `json:"id"`
+	Name string `json:"name"`
+	ID   string `json:"id"`
 }
 
 // TagDTO is a single GitLab tag.

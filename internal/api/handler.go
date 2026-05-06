@@ -46,22 +46,23 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, ErrorResponse{Error: msg})
 }
 
-func projectIndex(r *http.Request) (int, bool) {
-	idx, err := strconv.Atoi(r.PathValue("index"))
-	if err != nil {
-		return 0, false
-	}
-	return idx, true
-}
-
-func (h *Handler) projectEncodedPath(index int) (string, bool) {
-	if index < 0 || index >= len(h.cfg.AvailableProjects) {
+func projectNameParam(r *http.Request) (string, bool) {
+	name, err := url.PathUnescape(r.PathValue("name"))
+	if err != nil || name == "" {
 		return "", false
 	}
-	p := h.cfg.AvailableProjects[index]
-	base := strings.TrimSuffix(h.cfg.BaseProjectPath, "/")
-	rel := strings.TrimPrefix(p.Path, "/")
-	return url.PathEscape(base + "/" + rel), true
+	return name, true
+}
+
+func (h *Handler) projectEncodedPathByName(name string) (string, bool) {
+	for _, p := range h.cfg.AvailableProjects {
+		if p.Name == name {
+			base := strings.TrimSuffix(h.cfg.BaseProjectPath, "/")
+			rel := strings.TrimPrefix(p.Path, "/")
+			return url.PathEscape(base + "/" + rel), true
+		}
+	}
+	return "", false
 }
 
 func (h *Handler) resolveStatuses(tickets []string) map[string]string {
@@ -115,7 +116,7 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 	projects := make([]ProjectDTO, len(h.cfg.AvailableProjects))
 	for i, p := range h.cfg.AvailableProjects {
 		rel := strings.TrimPrefix(p.Path, "/")
-		projects[i] = ProjectDTO{Index: i, Name: p.Name, ID: base + "/" + rel}
+		projects[i] = ProjectDTO{Name: p.Name, ID: base + "/" + rel}
 	}
 	writeJSON(w, http.StatusOK, projects)
 }
@@ -126,19 +127,19 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 //	@Description	Returns all GitLab tags for the given project
 //	@Tags			projects
 //	@Produce		json
-//	@Param			index	path		int	true	"Project index"
+//	@Param			name	path		string	true	"Project name"
 //	@Success		200	{array}		TagDTO
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		502	{object}	ErrorResponse
-//	@Router			/api/v1/projects/{index}/tags [get]
+//	@Router			/api/v1/projects/{name}/tags [get]
 func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
-	index, ok := projectIndex(r)
+	name, ok := projectNameParam(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid project index")
+		writeError(w, http.StatusBadRequest, "invalid project name")
 		return
 	}
-	encoded, ok := h.projectEncodedPath(index)
+	encoded, ok := h.projectEncodedPathByName(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
@@ -161,19 +162,19 @@ func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
 //	@Description	Derives minor-version group patterns (e.g. "2.10.x") from the project tags
 //	@Tags			projects
 //	@Produce		json
-//	@Param			index	path		int	true	"Project index"
+//	@Param			name	path		string	true	"Project name"
 //	@Success		200	{array}		PatternDTO
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		502	{object}	ErrorResponse
-//	@Router			/api/v1/projects/{index}/patterns [get]
+//	@Router			/api/v1/projects/{name}/patterns [get]
 func (h *Handler) ListPatterns(w http.ResponseWriter, r *http.Request) {
-	index, ok := projectIndex(r)
+	name, ok := projectNameParam(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid project index")
+		writeError(w, http.StatusBadRequest, "invalid project name")
 		return
 	}
-	encoded, ok := h.projectEncodedPath(index)
+	encoded, ok := h.projectEncodedPathByName(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
@@ -225,20 +226,20 @@ func (h *Handler) ListPatterns(w http.ResponseWriter, r *http.Request) {
 //	@Description	Returns Jira tickets and commit warnings for a single tag (compared with the previous tag)
 //	@Tags			audit
 //	@Produce		json
-//	@Param			index	path		int		true	"Project index"
+//	@Param			name	path		string		true	"Project name"
 //	@Param			tag		query		string	true	"Tag name"
 //	@Success		200	{object}	AuditResultDTO
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		502	{object}	ErrorResponse
-//	@Router			/api/v1/projects/{index}/audit/single [get]
+//	@Router			/api/v1/projects/{name}/audit/single [get]
 func (h *Handler) AuditSingle(w http.ResponseWriter, r *http.Request) {
-	index, ok := projectIndex(r)
+	name, ok := projectNameParam(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid project index")
+		writeError(w, http.StatusBadRequest, "invalid project name")
 		return
 	}
-	encoded, ok := h.projectEncodedPath(index)
+	encoded, ok := h.projectEncodedPathByName(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
@@ -275,21 +276,21 @@ func (h *Handler) AuditSingle(w http.ResponseWriter, r *http.Request) {
 //	@Description	Returns Jira tickets and commit warnings for all commits between two refs
 //	@Tags			audit
 //	@Produce		json
-//	@Param			index	path		int		true	"Project index"
+//	@Param			name	path		string		true	"Project name"
 //	@Param			from		query		string	true	"Start ref (tag or commit SHA)"
 //	@Param			to			query		string	true	"End ref (tag or commit SHA)"
 //	@Success		200	{object}	AuditResultDTO
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		502	{object}	ErrorResponse
-//	@Router			/api/v1/projects/{index}/audit/compare [get]
+//	@Router			/api/v1/projects/{name}/audit/compare [get]
 func (h *Handler) AuditCompare(w http.ResponseWriter, r *http.Request) {
-	index, ok := projectIndex(r)
+	name, ok := projectNameParam(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid project index")
+		writeError(w, http.StatusBadRequest, "invalid project name")
 		return
 	}
-	encoded, ok := h.projectEncodedPath(index)
+	encoded, ok := h.projectEncodedPathByName(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
@@ -319,20 +320,20 @@ func (h *Handler) AuditCompare(w http.ResponseWriter, r *http.Request) {
 //	@Description	Aggregates Jira tickets and commit warnings for all tags matching a minor-version pattern (e.g. "2.10.x")
 //	@Tags			audit
 //	@Produce		json
-//	@Param			index		path		int		true	"Project index"
+//	@Param			name		path		string		true	"Project name"
 //	@Param			pattern		query		string	true	"Version pattern (e.g. 2.10.x)"
 //	@Success		200	{object}	AuditResultDTO
 //	@Failure		400	{object}	ErrorResponse
 //	@Failure		404	{object}	ErrorResponse
 //	@Failure		502	{object}	ErrorResponse
-//	@Router			/api/v1/projects/{index}/audit/pattern [get]
+//	@Router			/api/v1/projects/{name}/audit/pattern [get]
 func (h *Handler) AuditPattern(w http.ResponseWriter, r *http.Request) {
-	index, ok := projectIndex(r)
+	name, ok := projectNameParam(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid project index")
+		writeError(w, http.StatusBadRequest, "invalid project name")
 		return
 	}
-	encoded, ok := h.projectEncodedPath(index)
+	encoded, ok := h.projectEncodedPathByName(name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
 		return

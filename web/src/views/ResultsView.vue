@@ -117,19 +117,19 @@ function statusClass(status: string): string {
 }
 
 onMounted(async () => {
-    const index = Number(route.params.index)
+    const name = route.params.name as string
     const type = route.params.type as string
     try {
         if (type === 'single') {
-            result.value = await api.auditSingle(index, route.query.tag as string)
+            result.value = await api.auditSingle(name, route.query.tag as string)
         } else if (type === 'compare') {
             result.value = await api.auditCompare(
-                index,
+                name,
                 route.query.from as string,
                 route.query.to as string,
             )
         } else if (type === 'pattern') {
-            result.value = await api.auditPattern(index, route.query.pattern as string)
+            result.value = await api.auditPattern(name, route.query.pattern as string)
         }
     } catch (err) {
         error.value = (err as Error).message

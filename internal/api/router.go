@@ -15,11 +15,11 @@ func NewRouter(h *Handler, staticFS fs.FS) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/v1/projects", h.ListProjects)
-	mux.HandleFunc("GET /api/v1/projects/{index}/tags", h.ListTags)
-	mux.HandleFunc("GET /api/v1/projects/{index}/patterns", h.ListPatterns)
-	mux.HandleFunc("GET /api/v1/projects/{index}/audit/single", h.AuditSingle)
-	mux.HandleFunc("GET /api/v1/projects/{index}/audit/compare", h.AuditCompare)
-	mux.HandleFunc("GET /api/v1/projects/{index}/audit/pattern", h.AuditPattern)
+	mux.HandleFunc("GET /api/v1/projects/{name}/tags", h.ListTags)
+	mux.HandleFunc("GET /api/v1/projects/{name}/patterns", h.ListPatterns)
+	mux.HandleFunc("GET /api/v1/projects/{name}/audit/single", h.AuditSingle)
+	mux.HandleFunc("GET /api/v1/projects/{name}/audit/compare", h.AuditCompare)
+	mux.HandleFunc("GET /api/v1/projects/{name}/audit/pattern", h.AuditPattern)
 
 	// Swagger UI available at /swagger/index.html
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)

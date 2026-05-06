@@ -19,7 +19,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
-const index = Number(route.params.index)
+const name = route.params.name as string
 
 type WorkflowId = 'single' | 'pattern' | 'compare'
 
@@ -45,8 +45,8 @@ const workflows: { id: WorkflowId; icon: string; label: string; description: str
 ]
 
 function select(id: WorkflowId) {
-    if (id === 'single') router.push(`/${index}/tag`)
-    else if (id === 'pattern') router.push(`/${index}/pattern`)
-    else router.push(`/${index}/compare`)
+    if (id === 'single') router.push(`/${encodeURIComponent(name)}/tag`)
+    else if (id === 'pattern') router.push(`/${encodeURIComponent(name)}/pattern`)
+    else router.push(`/${encodeURIComponent(name)}/compare`)
 }
 </script>

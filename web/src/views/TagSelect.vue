@@ -1,11 +1,8 @@
 <template>
     <div class="max-w-2xl mx-auto px-6 py-10">
-        <h2 class="text-2xl font-mono font-semibold mb-1">
-            {{ mode === 'tag' ? 'Select a tag' : 'Select a pattern' }}
+        <h2 class="text-2xl font-mono font-semibold mb-1" v-text="pageTitle">
         </h2>
-        <p class="text-gray-400 text-sm mb-6">
-            {{ mode === 'tag' ? 'Commits up to this tag will be audited' : 'All tags matching this pattern will be
-            audited' }}
+        <p class="text-gray-400 text-sm mb-6" v-text="pageDescription">
         </p>
 
         <!-- Search -->
@@ -37,7 +34,7 @@ import { useRouter } from 'vue-router'
 import { getTags, getPatterns } from '../api.ts'
 
 const props = defineProps<{
-    projectIndex: number
+    projectName: string
     mode?: 'tag' | 'pattern'
 }>()
 
@@ -57,10 +54,10 @@ const filtered = computed(() =>
 onMounted(async () => {
     try {
         if (props.mode === 'tag') {
-            const raw = await getTags(props.projectIndex)
+            const raw = await getTags(props.projectName)
             items.value = raw.map(t => t.name)
         } else {
-            const raw = await getPatterns(props.projectIndex)
+            const raw = await getPatterns(props.projectName)
             items.value = raw.map(p => p.pattern)
         }
     } catch (err) {
@@ -70,11 +67,21 @@ onMounted(async () => {
     }
 })
 
+const pageTitle = computed(() => {
+    if (props.mode === 'tag') return `Select a tag - ${props.projectName}`
+    else return `Select a pattern - ${props.projectName}`
+})
+
+const pageDescription = computed(() => {
+    if (props.mode === 'tag') return `Select a tag to audit commits up to it in the ${props.projectName} project.`
+    else return `Select a pattern to audit all matching tags in the ${props.projectName} project.`
+})
+
 function select(value: string) {
     if (props.mode === 'tag') {
-        router.push({ path: `/${props.projectIndex}/results/single`, query: { tag: value } })
+        router.push({ path: `/${encodeURIComponent(props.projectName)}/results/single`, query: { tag: value } })
     } else {
-        router.push({ path: `/${props.projectIndex}/results/pattern`, query: { pattern: value } })
+        router.push({ path: `/${encodeURIComponent(props.projectName)}/results/pattern`, query: { pattern: value } })
     }
 }
 </script>

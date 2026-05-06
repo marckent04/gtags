@@ -20,7 +20,6 @@
             <button v-for="p in filtered" :key="p.index" @click="select(p)"
                 class="text-left px-5 py-4 rounded-xl bg-gray-900 border border-gray-800 hover:border-indigo-500 hover:bg-gray-800 transition-colors">
                 <p class="font-mono font-medium text-sm text-gray-100 truncate">{{ p.name }}</p>
-                <p class="text-xs text-gray-500 mt-1">index {{ p.index }}</p>
             </button>
         </div>
 
@@ -61,7 +60,7 @@ onMounted(async () => {
 })
 
 function select(p: ProjectDTO) {
-    router.push(`/${p.index}/workflow`)
+    router.push(`/${encodeURIComponent(p.name)}/workflow`)
 }
 </script>
 

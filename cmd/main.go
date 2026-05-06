@@ -58,8 +58,8 @@ func runServer() {
 	if port == "" {
 		port = "8080"
 	}
-	fmt.Printf("gtags server  →  http://localhost:%s\n", port)
-	fmt.Printf("  API         →  http://localhost:%s/api/v1/projects\n", port)
+	fmt.Printf("GTAGS server  →  http://localhost:%s\n", port)
+	fmt.Printf("API DOCS      →  http://localhost:%s/swagger/index.html\n", port)
 	if err := http.ListenAndServe(":"+port, router); err != nil {
 		fmt.Fprintf(os.Stderr, "server error: %v\n", err)
 		os.Exit(1)

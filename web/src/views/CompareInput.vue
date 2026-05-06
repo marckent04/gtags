@@ -28,14 +28,14 @@ import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
 const router = useRouter()
-const index = Number(route.params.index)
+const name = route.params.name as string
 
 const from = ref('')
 const to = ref('')
 
 function submit() {
     if (from.value && to.value) {
-        router.push({ path: `/${index}/results/compare`, query: { from: from.value, to: to.value } })
+        router.push({ path: `/${encodeURIComponent(name)}/results/compare`, query: { from: from.value, to: to.value } })
     }
 }
 </script>

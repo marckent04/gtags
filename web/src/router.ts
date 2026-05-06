@@ -9,25 +9,25 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/", component: ProjectSelect },
-    { path: "/:index/workflow", component: WorkflowSelect },
+    { path: "/:name/workflow", component: WorkflowSelect },
     {
-      path: "/:index/tag",
+      path: "/:name/tag",
       component: TagSelect,
       props: (route) => ({
         mode: "tag",
-        projectIndex: Number(route.params.index),
+        projectName: route.params.name as string,
       }),
     },
     {
-      path: "/:index/pattern",
+      path: "/:name/pattern",
       component: TagSelect,
       props: (route) => ({
         mode: "pattern",
-        projectIndex: Number(route.params.index),
+        projectName: route.params.name as string,
       }),
     },
-    { path: "/:index/compare", component: CompareInput },
-    { path: "/:index/results/:type", component: ResultsView },
+    { path: "/:name/compare", component: CompareInput },
+    { path: "/:name/results/:type", component: ResultsView },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
