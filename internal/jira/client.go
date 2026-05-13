@@ -157,6 +157,69 @@ func buildSearchJQL(keys []string) string {
 	return "key IN (" + strings.Join(quoted, ",") + ")"
 }
 
+// SearchTickets searches for Jira tickets by text query.
+// Returns a map of ticket keys to their info, and the total count of results.
+func (c *Client) SearchTickets(query string, maxResults int) (map[string]TicketInfo, int, error) {
+	if strings.TrimSpace(query) == "" {
+		return make(map[string]TicketInfo), 0, fmt.Errorf("empty search query")
+	}
+
+	// Use JQL text search: summary or description contains the query
+	safeQuery := strings.ReplaceAll(query, `"`, `\"`)
+	jql := fmt.Sprintf(`summary ~ "%s" OR description ~ "%s"`, safeQuery, safeQuery)
+
+	infos := make(map[string]TicketInfo)
+	startAt := 0
+
+	for {
+		var result searchResponse
+		resp, err := c.rest.R().
+			SetHeader("Content-Type", "application/json").
+			SetBody(searchRequest{
+				JQL:        jql,
+				Fields:     []string{"summary", "status"},
+				MaxResults: maxResults,
+				StartAt:    startAt,
+			}).
+			SetResult(&result).
+			Post("/rest/api/3/search")
+		if err != nil {
+			return nil, 0, err
+		}
+		if resp.IsError() {
+			return nil, 0, fmt.Errorf("jira search error [%d]: %s", resp.StatusCode(), resp.Status())
+		}
+
+		for _, issue := range result.Issues {
+			key := strings.ToUpper(strings.TrimSpace(issue.Key))
+			if key == "" {
+				continue
+			}
+
+			status := strings.TrimSpace(issue.Fields.Status.Name)
+			if status == "" {
+				status = UnknownStatus
+			}
+
+			infos[key] = TicketInfo{
+				Status: status,
+				Title:  strings.TrimSpace(issue.Fields.Summary),
+			}
+		}
+
+		if result.Total == 0 {
+			break
+		}
+
+		startAt += len(result.Issues)
+		if len(result.Issues) == 0 || startAt >= result.Total {
+			break
+		}
+	}
+
+	return infos, len(infos), nil
+}
+
 func (c *Client) fetchTicketInfosBatch(keys []string) (map[string]TicketInfo, error) {
 	infos := make(map[string]TicketInfo, len(keys))
 	if len(keys) == 0 {

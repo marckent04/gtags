@@ -1,5 +1,13 @@
 package api
 
+// ProjectInfoDTO is detailed info for a single project, including GitLab URL.
+type ProjectInfoDTO struct {
+	Name       string `json:"name"`
+	ID         string `json:"id"`
+	GitLabPath string `json:"gitlabPath"`
+	GitLabURL  string `json:"gitlabUrl"`
+}
+
 // ProjectDTO represents one available project returned by the API.
 type ProjectDTO struct {
 	Name string `json:"name"`
@@ -45,6 +53,26 @@ type AuditResultDTO struct {
 	Summary  AuditSummaryDTO `json:"summary"`
 	Tickets  []TicketDTO     `json:"tickets"`
 	Warnings []WarningDTO    `json:"warnings"`
+}
+
+// JiraSearchResultDTO is the response from a Jira ticket search.
+type JiraSearchResultDTO struct {
+	Tickets []TicketDTO `json:"tickets"`
+	Total   int         `json:"total"`
+}
+
+// CommitDTO represents a commit with its metadata
+type CommitDTO struct {
+	ShortID   string   `json:"shortId"`
+	Title     string   `json:"title"`
+	Tags      []string `json:"tags"` // versions/tags containing this commit
+	GitLabURL string   `json:"gitLabUrl,omitempty"`
+}
+
+// TicketSearchResultDTO is the response when searching for a ticket by key
+type TicketSearchResultDTO struct {
+	Ticket  TicketDTO   `json:"ticket"`
+	Commits []CommitDTO `json:"commits"`
 }
 
 // ErrorResponse is returned for any API error.

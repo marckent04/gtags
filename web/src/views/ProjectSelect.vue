@@ -63,11 +63,3 @@ function select(p: ProjectDTO) {
     router.push(`/${encodeURIComponent(p.name)}/workflow`)
 }
 </script>
-
-const filtered = computed(() =>
-search.value
-? projects.value.filter(p =>
-p.name.toLowerCase().includes(search.value.toLowerCase())
-)
-: projects.value
-)

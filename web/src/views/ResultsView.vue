@@ -40,7 +40,15 @@
 
             <!-- Tickets -->
             <section>
-                <h3 class="text-lg font-mono font-semibold mb-3">Tickets</h3>
+                <div class="flex items-center gap-3 mb-3">
+                    <h3 class="text-lg font-mono font-semibold">Tickets</h3>
+                    <button v-if="(result.summary.pattern || result.summary.tagName) && result.tickets.length > 0"
+                        @click="copyTickets"
+                        class="px-2 py-1 rounded bg-gray-800 hover:bg-indigo-700 text-indigo-200 text-xs font-mono border border-gray-700 hover:border-indigo-400 transition-colors"
+                        title="Copy all ticket keys to clipboard">
+                        Copy all
+                    </button>
+                </div>
                 <div v-if="result.tickets.length === 0" class="text-gray-500 text-sm">No tickets found.</div>
                 <div v-else class="rounded-xl overflow-hidden border border-gray-800">
                     <table class="w-full text-sm font-mono">
@@ -93,6 +101,14 @@
 </template>
 
 <script setup lang="ts">
+// Copy all ticket keys (one per line) to clipboard
+function copyTickets() {
+    if (!result.value) return;
+    const keys = result.value.tickets.map(t => t.key).join('\n');
+    if (keys) {
+        navigator.clipboard.writeText(keys);
+    }
+}
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import * as api from '../api.ts'

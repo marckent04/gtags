@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"path"
@@ -14,12 +15,16 @@ import (
 func NewRouter(h *Handler, staticFS fs.FS) http.Handler {
 	mux := http.NewServeMux()
 
+
 	mux.HandleFunc("GET /api/v1/projects", h.ListProjects)
+	mux.HandleFunc("GET /api/v1/projects/{name}", h.GetProjectInfo)
 	mux.HandleFunc("GET /api/v1/projects/{name}/tags", h.ListTags)
 	mux.HandleFunc("GET /api/v1/projects/{name}/patterns", h.ListPatterns)
 	mux.HandleFunc("GET /api/v1/projects/{name}/audit/single", h.AuditSingle)
 	mux.HandleFunc("GET /api/v1/projects/{name}/audit/compare", h.AuditCompare)
 	mux.HandleFunc("GET /api/v1/projects/{name}/audit/pattern", h.AuditPattern)
+	mux.HandleFunc("GET /api/v1/projects/{name}/jira/tickets/{key}", h.SearchTicketByKey)
+	mux.HandleFunc("/api/", apiNotFoundHandler)
 
 	// Swagger UI available at /swagger/index.html
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)
@@ -43,6 +48,12 @@ func withCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func apiNotFoundHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": "api endpoint not found"})
 }
 
 // spaHandler serves static files from the embedded FS.

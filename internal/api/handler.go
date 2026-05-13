@@ -65,6 +65,63 @@ func (h *Handler) projectEncodedPathByName(name string) (string, bool) {
 	return "", false
 }
 
+// GetProjectInfo returns detailed info for a single project.
+//
+// @Summary      Get project info
+// @Description  Returns info for a single project, including GitLab URL
+// @Tags         projects
+// @Produce      json
+// @Param        name  path  string  true  "Project name"
+// @Success      200  {object}  ProjectInfoDTO
+// @Failure      400  {object}  ErrorResponse
+// @Failure      404  {object}  ErrorResponse
+// @Router       /api/v1/projects/{name} [get]
+func (h *Handler) GetProjectInfo(w http.ResponseWriter, r *http.Request) {
+	name, ok := projectNameParam(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid project name")
+		return
+	}
+	var found *config.ProjectInfo
+	for _, p := range h.cfg.AvailableProjects {
+		if p.Name == name {
+			found = &p
+			break
+		}
+	}
+	if found == nil {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	base := strings.TrimSuffix(h.cfg.BaseProjectPath, "/")
+	rel := strings.TrimPrefix(found.Path, "/")
+	id := base + "/" + rel
+	gitlabPath := id
+	gitlabBase := h.cfg.GitLab.URL
+	if gitlabBase == "" {
+		gitlabBase = "https://gitlab.com"
+	}
+	gitlabUrl := strings.TrimSuffix(gitlabBase, "/") + "/" + gitlabPath
+	dto := ProjectInfoDTO{
+		Name:       found.Name,
+		ID:         id,
+		GitLabPath: gitlabPath,
+		GitLabURL:  gitlabUrl,
+	}
+	writeJSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) projectPathByName(name string) (string, bool) {
+	for _, p := range h.cfg.AvailableProjects {
+		if p.Name == name {
+			base := strings.TrimSuffix(h.cfg.BaseProjectPath, "/")
+			rel := strings.TrimPrefix(p.Path, "/")
+			return base + "/" + rel, true
+		}
+	}
+	return "", false
+}
+
 func (h *Handler) resolveTicketInfos(tickets []string) map[string]jira.TicketInfo {
 	if h.jiraClient == nil {
 		infos := make(map[string]jira.TicketInfo, len(tickets))
@@ -379,5 +436,99 @@ func (h *Handler) AuditPattern(w http.ResponseWriter, r *http.Request) {
 		Summary:  AuditSummaryDTO{Pattern: pattern},
 		Tickets:  h.buildTickets(result.Tickets),
 		Warnings: warningDTOs(result.Warnings),
+	})
+}
+
+// SearchTicketByKey searches for a Jira ticket by key and finds commits and versions
+//
+//	@Summary		Search ticket by key
+//	@Description	Searches commits in a selected project mentioning a Jira ticket key and finds the versions where it appears
+//	@Tags			jira
+//	@Produce		json
+//	@Param			name	path		string	true	"Project name"
+//	@Param			key	path		string	true	"Jira ticket key (e.g. CUS-57)"
+//	@Success		200	{object}	TicketSearchResultDTO
+//	@Failure		400	{object}	ErrorResponse
+//	@Failure		404	{object}	ErrorResponse
+//	@Failure		502	{object}	ErrorResponse
+//	@Router			/api/v1/projects/{name}/jira/tickets/{key} [get]
+func (h *Handler) SearchTicketByKey(w http.ResponseWriter, r *http.Request) {
+	if h.jiraClient == nil {
+		writeError(w, http.StatusBadRequest, "jira integration is not configured")
+		return
+	}
+
+	projectName, ok := projectNameParam(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid project name")
+		return
+	}
+
+	encoded, ok := h.projectEncodedPathByName(projectName)
+	if !ok {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+
+	projectPath, ok := h.projectPathByName(projectName)
+	if !ok {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+
+	ticketKey := strings.ToUpper(strings.TrimSpace(r.PathValue("key")))
+	if ticketKey == "" {
+		writeError(w, http.StatusBadRequest, "missing ticket key")
+		return
+	}
+
+	// Get ticket info from Jira
+	ticketInfo, err := h.jiraClient.FetchTicketInfo(ticketKey)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	commits, err := h.gitlabClient.SearchCommitsByMessage(encoded, ticketKey)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	commitDTOs := make([]CommitDTO, 0, len(commits))
+	for _, c := range commits {
+		tags, err := h.gitlabClient.GetTagsForCommit(encoded, c.ShortID)
+		if err != nil {
+			tags = []string{}
+		}
+		sort.Strings(tags)
+
+		gitLabURL := ""
+		if h.cfg.GitLab.URL != "" {
+			baseURL := strings.TrimSuffix(h.cfg.GitLab.URL, "/")
+			gitLabURL = baseURL + "/" + strings.TrimPrefix(projectPath, "/") + "/-/commits/" + c.ShortID
+		}
+
+		commitDTOs = append(commitDTOs, CommitDTO{
+			ShortID:   c.ShortID,
+			Title:     c.Title,
+			Tags:      tags,
+			GitLabURL: gitLabURL,
+		})
+	}
+
+	// Build ticket DTO
+	ticketDTO := TicketDTO{
+		Key:    ticketKey,
+		Title:  ticketInfo.Title,
+		Status: ticketInfo.Status,
+	}
+	if h.cfg.JiraLinksEnabled() && h.cfg.Jira.URL != "" {
+		ticketDTO.JiraURL = strings.TrimSuffix(h.cfg.Jira.URL, "/") + "/browse/" + ticketKey
+	}
+
+	writeJSON(w, http.StatusOK, TicketSearchResultDTO{
+		Ticket:  ticketDTO,
+		Commits: commitDTOs,
 	})
 }
